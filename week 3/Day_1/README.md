@@ -250,3 +250,255 @@ exceptions are not silently ignored.
 4. Add exception handling around `future.result()` in `thread_pool.py`.
 5. Replace the manual lock choreography in `real_life_threads.py` with
    `with threadLock:` and explain the difference.
+
+## What each program does when it runs
+
+The output order of threaded programs is not fixed. The following outputs are
+representative examples, not promises that every run will print the same order
+or timing.
+
+### `bench_threads.py` output and execution flow
+
+The file creates two objects:
+
+```python
+thread1 = myThread(1, "Thread-1", 10)
+thread2 = myThread(2, "Thread-2", 5)
+```
+
+At this point no work is running. The two `start()` calls create worker
+threads. Each worker enters `run()`, prints a start message, and calls
+`print_time()`. `print_time()` sleeps for one second, prints the current time,
+and decreases its own counter. Thread 1 therefore prints ten times and Thread
+2 prints five times. The main thread waits at the two `join()` calls and only
+then prints the final message.
+
+Representative output:
+
+```text
+Starting Thread-1
+Starting Thread-2
+Thread-1: Sun Nov  1 13:40:57 2026 10
+Thread-2: Sun Nov  1 13:40:57 2026 5
+Thread-1: Sun Nov  1 13:40:58 2026 9
+Thread-2: Sun Nov  1 13:40:58 2026 4
+...
+Exiting Thread-2
+Exiting Thread-1
+Done, exiting main thread.
+```
+
+The exact timestamps and order can change. `time.sleep()` pauses only the
+current worker, so the other worker can print during that pause. The original
+file's comments describe this interleaving as well.
+
+### `io_benchmark.py` output and execution flow
+
+The program first calls `run_sequential()`. Its loop calls
+`download_file(0)`, waits two seconds, calls `download_file(1)`, and continues
+until `download_file(9)` finishes. This takes approximately 20 seconds.
+
+It then calls `run_multithreaded()`. The loop creates ten `Thread` objects,
+starts all ten, and finally joins them. Every worker prints `Downloading file
+N`, sleeps for two seconds at approximately the same time, and prints `File N
+downloaded`.
+
+Representative ending:
+
+```text
+--- RESULTS ---
+Sequential: 20.01 seconds
+Multithreaded: 2.01 seconds
+Speedup: 9.95x
+```
+
+The download start and finish lines may be interleaved. The improvement comes
+from overlapping waiting time; the example does not perform real network
+requests.
+
+### `cpu_benchmark.py` output and execution flow
+
+`run_sequential()` computes the complete range from `0` to `1_999_999` in one
+thread. `run_multithreaded()` divides that range into four chunks, creates one
+thread for each chunk, starts them, and joins all four. Each thread calculates
+its own local `total`, but the program intentionally discards those return
+values because this file is measuring time rather than producing a combined
+answer.
+
+Representative output:
+
+```text
+--- CPU BENCHMARK ---
+Single thread: 0.18 seconds
+Four threads: 0.21 seconds
+Speedup: 0.86x
+```
+
+Your numbers depend on the machine. A speedup below `1.0x` means the
+multithreaded version was slower. The extra thread creation, context
+switching, and GIL contention explain why ordinary Python threads are not a
+reliable solution for CPU-bound Python loops.
+
+### `race_condition.py` output and execution flow
+
+The module starts with `counter = 0`. `run_experiment(unsafe_increment)`
+resets it, creates ten workers, and starts them. Each worker repeats this
+sequence 1,000 times:
+
+1. read `counter` into `current`;
+2. yield with `time.sleep(0)`; and
+3. write `current + 1` back.
+
+The yield deliberately makes it likely that two workers read the same old
+value. One update then overwrites the other. The second experiment calls
+`safe_increment()`, where `with lock:` protects the read and write as one
+operation.
+
+Representative output:
+
+```text
+Expected value: 10000
+Without Lock: 1128
+With Lock: 10000
+```
+
+The unprotected value can differ on every run. The protected value is always
+10,000 because only one thread at a time can execute the increment inside the
+lock.
+
+### `real_life_threads.py` output and execution flow
+
+The file creates one lock and three named threads. Each `myThread` instance
+prints `Starting`, acquires the lock, prints five timestamp lines, releases
+the lock, and prints `Exiting`. The `myThread2` instance demonstrates manual
+release and reacquisition of the same lock before printing its own five lines.
+The three `start()` calls launch the workers; the three `join()` calls make the
+main thread wait.
+
+Representative output:
+
+```text
+Starting Payment
+Starting Sending_email
+Starting Loading Page
+Payment: Sun Nov  1 13:40:57 2026 5
+Payment: Sun Nov  1 13:40:58 2026 4
+...
+Exiting Payment
+Sending_email: Sun Nov  1 13:41:02 2026 5
+...
+Exiting Loading Page
+Done, exiting main thread.
+```
+
+The order can differ. This example is mainly about lock ownership and
+coordination. Its manual `release()` pattern is intentionally educational;
+production code should use a context manager and should not rely on one
+thread releasing a lock acquired by another.
+
+### `thread_pool.py` output and execution flow
+
+The `with` statement creates a pool with four workers. The loop submits ten
+calls to `process_task()` and stores the returned `Future` objects. At most
+four tasks run at once. Each task prints a start line, waits two seconds, and
+returns a completion string. `as_completed()` prints each result as soon as
+that task finishes, rather than in task-ID order.
+
+Representative output:
+
+```text
+Starting task 0
+Starting task 1
+Starting task 2
+Starting task 3
+Task 0 completed
+Task 1 completed
+...
+Task 9 completed
+
+Total execution time: 6.00 seconds
+```
+
+The exact completion order can vary. Four tasks run in the first two-second
+wave, four in the second wave, and two in the final wave, so ten tasks take
+about six seconds instead of twenty. When the `with` block ends, the executor
+waits for all submitted tasks and shuts down its workers.
+
+## Questions that can be asked in an interview or exam
+
+### Concept questions
+
+1. **What is a thread?**
+   A lightweight execution path inside a process. Threads in one process
+   share that process's memory.
+2. **What is the difference between `start()` and `run()`?**
+   `start()` creates and schedules a new thread that calls `run()`. Calling
+   `run()` directly is an ordinary method call in the current thread.
+3. **Why is `join()` needed?**
+   It makes the caller wait for a worker to finish before continuing or using
+   the worker's result.
+4. **Why is thread output not deterministic?**
+   The operating system and Python runtime decide when each runnable thread
+   gets execution time.
+5. **What is the GIL?**
+   In standard CPython, it is a lock that prevents multiple threads from
+   executing Python bytecode simultaneously in the same interpreter.
+6. **When are threads useful?**
+   They are useful for I/O-bound work because one thread can run while another
+   waits for I/O.
+7. **When are processes a better choice?**
+   For CPU-bound Python work that needs actual parallel execution on multiple
+   cores.
+8. **What is a race condition?**
+   A bug caused by the result depending on the unpredictable timing of
+   concurrent operations.
+9. **Why is `counter += 1` unsafe?**
+   It is a read-modify-write operation. Another thread can change the value
+   between the read and the write.
+10. **What does a lock do?**
+    It allows only one thread at a time to enter a protected critical section.
+11. **Why prefer `with lock:`?**
+    It releases the lock automatically, including when an exception occurs.
+12. **What is a `Future`?**
+    An object representing work submitted to an executor; `future.result()`
+    returns the result or raises the worker's exception.
+13. **Why use `as_completed()`?**
+    It lets the program process finished tasks immediately instead of waiting
+    for earlier, slower tasks.
+14. **Why limit `max_workers`?**
+    An unlimited number of workers can exhaust memory, overload a service, or
+    create excessive context-switching overhead.
+
+### Code-tracing questions
+
+1. If `thread1.start()` is replaced with `thread1.run()`, how many worker
+   threads are created? **Answer:** none; the method runs in the main thread.
+2. Why does the I/O benchmark finish near two seconds instead of twenty?
+   **Answer:** the ten simulated waits overlap.
+3. Why can the CPU benchmark's four-thread result be slower?
+   **Answer:** the GIL and thread-management overhead compete with the same
+   CPU-bound Python work.
+4. What is the expected value in `race_condition.py`? **Answer:** `10 * 1000`
+   equals `10000`.
+5. Can the unsafe result ever be exactly 10,000? **Answer:** it can happen by
+   timing, but the code provides no correctness guarantee.
+6. Why does the pool take about six seconds? **Answer:** four tasks run per
+   two-second wave, producing three waves for ten tasks.
+7. What happens if `future.result()` raises an exception? **Answer:** the
+   exception is raised at the call to `result()`, so the caller can catch and
+   report it.
+8. Why should a lock be held for the shortest possible time? **Answer:** a
+   long critical section blocks all other threads that need the same lock.
+
+## A simple mental model
+
+For every threaded program, ask these questions in order:
+
+1. **What is the unit of work?** A download, calculation, counter update, or
+   submitted function.
+2. **Who executes it?** A manually created `Thread` or an executor worker.
+3. **Does it wait?** Waiting suggests I/O concurrency may help.
+4. **Does it share data?** Shared mutable data needs synchronization.
+5. **How do we know it is finished?** Use `join()` or `Future.result()`.
+6. **What output is guaranteed?** Usually only final synchronization and
+   values protected by a lock are guaranteed; line order and timing are not.
