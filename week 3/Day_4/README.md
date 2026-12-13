@@ -21,6 +21,8 @@ there is no real API, database, or restaurant involved.
 - What task cancellation means and how to clean up safely.
 - How `asyncio.gather()` behaves when one task raises an exception.
 - How to keep successful results when part of a group fails.
+- How the queue, semaphore, cancellation, and exception-handling patterns fit
+  together in one program.
 
 ## Contents
 
@@ -127,9 +129,11 @@ usually raise it again so cancellation is not silently hidden.
 | File | Main idea | What happens when you run it |
 |---|---|---|
 | [`asyncio_Queue.py`](./asyncio_Queue.py) | Producer-consumer queues and semaphore limits. | Two workers process five orders; then a semaphore limits ten simulated product fetches to three at a time. |
-| [`Semaphore.py`](./Semaphore.py) | Explains why a semaphore helps protect a limited resource. | Concept notes and a restaurant analogy; the runnable semaphore example is in `asyncio_Queue.py`. |
+| [`Semaphore.py`](./Semaphore.py) | Explains semaphores and compares them with queues. | Concept notes, a restaurant analogy, and sample output for limiting 100 product jobs to ten at a time. |
 | [`Cancellation_basics.py`](./Cancellation_basics.py) | Cancellation, cleanup, and FIFO queue order. | Cancels an order task, shows cleanup, then prints three orders in queue order. |
 | [`gather_with_exeception.py`](./gather_with_exeception.py) | Partial failures with `gather()` and cancellation of a download. | Two API calls succeed, the offers call fails and is reported; then a download task is cancelled. |
+| [`practcie.py`](./practcie.py) | Runs many product jobs with a semaphore limit. | Runs 100 simulated jobs with at most ten active at a time. |
+| [`asyncio_pattern.py`](./asyncio_pattern.py) | Combines the main Day 4 patterns in one script. | Demonstrates partial API failures, cancellation, a producer-consumer queue, and a semaphore limit in sequence. |
 
 > **Filename note:** `gather_with_exeception.py` has “exeception” in its
 > existing filename. The run command below keeps that exact spelling so it
@@ -180,13 +184,23 @@ other: first the queue example, then the semaphore example.
 <details>
 <summary><strong>2. Semaphore.py — why limit access to a resource?</strong></summary>
 
-This file is a concept-only note; running it prints nothing. It describes a
-service with a limit on simultaneous external API requests. A semaphore can
+This file is a concept-and-output note; running it prints nothing. It describes
+a service with a limit on simultaneous external API requests. A semaphore can
 make excess tasks wait instead of sending every request at once. The
-restaurant-table analogy in the comments explains the same idea.
+restaurant-table analogy explains the idea, while the sample output shows
+100 products being handled ten at a time.
 
-For runnable code, see the second example in `asyncio_Queue.py`, which uses
-`asyncio.Semaphore(3)` to allow at most three product fetches at a time.
+The file also contrasts a queue and a semaphore:
+
+| Queue | Semaphore |
+|---|---|
+| Holds pending items of work. | Limits how many tasks can access a resource at once. |
+| Answers: “What work is waiting?” | Answers: “How many tasks may run this part now?” |
+| Uses `put()` and `get()`. | Uses `acquire()` / `release()`, usually via `async with`. |
+
+For runnable code, see `asyncio_Queue.py` (limit three fetches),
+`practcie.py` (100 jobs, limit ten), or the combined
+`asyncio_pattern.py` example.
 
 </details>
 
@@ -230,6 +244,46 @@ the cancelled task makes the parent observe that cancellation has completed.
 
 </details>
 
+<details>
+<summary><strong>5. practcie.py — 100 jobs with a concurrency limit of 10</strong></summary>
+
+This script creates 100 product-fetch tasks. Each task enters
+`async with semaphore`, waits for two seconds to simulate I/O, and leaves the
+protected section. The semaphore has ten permits, so at most ten tasks are
+inside the fetch section at once; the remaining tasks wait for a permit.
+
+The script uses `asyncio.gather()` to wait for all tasks and prints the total
+completed count. With ten tasks per group and a two-second wait, the work
+takes about ten groups, or roughly 20 seconds. The actual elapsed time can
+vary. The filename is spelled `practcie.py` in the folder, so the run command
+uses that exact spelling.
+
+</details>
+
+<details>
+<summary><strong>6. asyncio_pattern.py — all four patterns in one program</strong></summary>
+
+The `main()` coroutine runs four examples one after another:
+
+1. **Gather and exceptions:** three one-second operations run concurrently;
+   two return success and the offers operation raises `ValueError`. With
+   `return_exceptions=True`, the error appears as one result while successes
+   are still printed.
+2. **Cancellation:** a ten-second task is cancelled after one second. The
+   task reports cancellation, runs its `finally` cleanup, and the main
+   coroutine handles the cancellation.
+3. **Producer and consumer:** one producer adds five orders to a queue and
+   one consumer processes them. The consumer calls `task_done()` for every
+   order; `queue.join()` waits for all five before the consumer is cancelled.
+4. **Semaphore:** ten one-second product fetches are scheduled, with only
+   three allowed into the protected section at a time.
+
+The four examples run sequentially because `main()` awaits each one before
+starting the next. Inside the gather and semaphore examples, their own
+individual tasks overlap. Output order for concurrent tasks may vary.
+
+</details>
+
 ## Run the examples
 
 Run these commands from the **repository root**. Use Python 3; no packages
@@ -240,13 +294,16 @@ python3 "week 3/Day_4/asyncio_Queue.py"
 python3 "week 3/Day_4/Semaphore.py"
 python3 "week 3/Day_4/Cancellation_basics.py"
 python3 "week 3/Day_4/gather_with_exeception.py"
+python3 "week 3/Day_4/practcie.py"
+python3 "week 3/Day_4/asyncio_pattern.py"
 ```
 
 The queue-and-semaphore example takes several seconds because it simulates
 order preparation and product requests. Times and the order of concurrent
 messages can vary slightly.
 `Semaphore.py` runs without output because it contains explanatory comments
-only.
+and sample output only. `practcie.py` takes about 20 seconds because it runs
+100 two-second jobs with a maximum of ten active at once.
 
 ## Important rules
 
@@ -308,6 +365,8 @@ Try these small changes:
    the error-handling loop print?
 5. Remove the `raise` after catching `CancelledError` in `process_order()`.
    Why can hiding cancellation make task management confusing?
+6. Compare the output of `asyncio_Queue.py` and `practcie.py`. Which one
+   stores pending items in a queue, and which one limits active work?
 
 <details>
 <summary><strong>Quick answers</strong></summary>
