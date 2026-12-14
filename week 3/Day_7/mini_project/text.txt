@@ -1,0 +1,7 @@
+Project features:
+- Multiple clients connect kar sakte hain.
+- ThreadPool workers connections handle karenge.
+- Socket timeout hoga.
+- Messages newline-delimited honge.
+- Connection errors handle honge.
+- Resources properly close honge.
