@@ -9,7 +9,9 @@ week_4/
 │   ├── notes.md
 │   └── os_practivcel_task.md
 └── Day_2/
-    └── README.md
+    ├── README.md
+    ├── schedule_rr.py
+    └── theory_cpu_shedule.md
 ```
 
 Add each day's notes and exercises to its matching `Day_N/` folder.
