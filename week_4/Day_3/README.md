@@ -5,6 +5,14 @@ program that registers handlers for `SIGINT` and `SIGTERM`. It shows how a
 running process can receive a signal, respond with a message, and exit through
 its own handler instead of stopping immediately.
 
+## Day 3 files
+
+| File | What it demonstrates |
+|---|---|
+| [`signals_demo.py`](./signals_demo.py) | Handles `SIGINT` and `SIGTERM`; this is the program explained in detail below. |
+| [`2. ipc_demo.py`](./2.%20ipc_demo.py) | Uses `multiprocessing.Pipe` for a parent-child message and reply. Its Shared Memory section is conceptual notes; the code does not create shared memory. |
+| [`deadlock_demo.py`](./deadlock_demo.py) | Explains deadlock and runs two threads that acquire locks in the same order, avoiding circular wait. |
+
 ## What you will learn
 
 - What a signal is and how a process receives one.

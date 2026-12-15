@@ -13,7 +13,9 @@ week_4/
 │   ├── schedule_rr.py
 │   └── theory_cpu_shedule.md
 └── Day_3/
+    ├── 2. ipc_demo.py
     ├── README.md
+    ├── deadlock_demo.py
     └── signals_demo.py
 ```
 
