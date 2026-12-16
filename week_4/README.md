@@ -12,11 +12,17 @@ week_4/
 │   ├── README.md
 │   ├── schedule_rr.py
 │   └── theory_cpu_shedule.md
-└── Day_3/
-    ├── 2. ipc_demo.py
+├── Day_3/
+│   ├── 2. ipc_demo.py
+│   ├── README.md
+│   ├── deadlock_demo.py
+│   └── signals_demo.py
+└── Day_4/
     ├── README.md
-    ├── deadlock_demo.py
-    └── signals_demo.py
+    ├── Synchronization.py
+    ├── producer_consumer_problem.py
+    ├── race_demo.py
+    └── semaphore.py
 ```
 
 Add each day's notes and exercises to its matching `Day_N/` folder.
